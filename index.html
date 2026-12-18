@@ -386,7 +386,8 @@ function grant(n,sec){const D=day();D.pts=D.pts||0;D.sp=D.sp||{};let g=Math.min(
   if(g>0){D.pts+=g;if(sec)D.sp[sec]=(D.sp[sec]||0)+g;S.earned+=g;if(sess)sess.gain+=g}return g}
 function noteAns(id,txt){if(!sess)return;sess.ans=sess.ans||{};(sess.ans[id]=sess.ans[id]||[]).push(String(txt))}
 function logItem(id,result){const it=ITEMS[id];const D=day();const t=D.s[it.sec];if(!t)return;t.log=t.log||{};const a=(sess&&sess.ans&&sess.ans[id])||[];
-  if(sess&&sess.daily)t.log[id]={a,r:result};else if(t.log[id]){t.log[id].redo=result;t.log[id].ra=a}}
+  if(sess&&sess.daily)t.log[id]={a,r:result};else if(t.log[id]){t.log[id].redo=result;t.log[id].ra=a}
+  else if((t.r&&id in t.r)||(t.p&&t.p.includes(ENTRIES[it.sec].indexOf(it.e)))){const was=(t.r&&id in t.r)?t.r[id]:(S.mis[id]?0:1);t.log[id]=was?{a:[],r:was,old:true}:{a:[],r:0,old:true,redo:result,ra:a}}}
 function bonus(n,why,sec){const g=grant(n,sec);save();updExp();if(g)setTimeout(()=>toast(`+${g} EXP · ${why}`),700);return g}
 function afterResolve(id,result){
   if(!sess)return;const it=ITEMS[id];
@@ -486,9 +487,13 @@ function rightAnswer(it){const s=it.sec;
   if(s==='GRAMMAR_CLOZE'){const {bank,key}=gcParse(it.e);return (bank.find(b=>b.L===key[it.n])||{}).w||''}
   return textAlts(it.a).join(' / ')}
 function recap(k){
-  sess=null;const s=SEC[k],t=today(k),log=t.log||{};
+  sess=null;const s=SEC[k],t=today(k),saved=t.log||{};
+  // Work done before answers were recorded has no log: rebuild its result from what was saved.
+  const log=new Proxy(saved,{get:(o,id)=>{if(o[id])return o[id];const it=ITEMS[id];if(!it)return undefined;
+    if(s.mode==='type'){if(!(t.r&&id in t.r))return undefined;return {a:[],r:t.r[id],old:true}}
+    const L={a:[],r:S.mis[id]?0:(S.done[id]==='c'?1:0),old:true};return L}});
   const groups=s.mode==='type'?[{title:t.type,ids:t.ids.filter(id=>log[id]),units:id=>({e:ITEMS[id].e,ids:[id]})}]
-    :t.p.map(i=>({title:`${s.unit} ${t.pick.indexOf(i)+1}`,e:ENTRIES[k][i],ids:ENTRIES[k][i].ids.filter(id=>log[id])}));
+    :t.p.map(i=>({title:`${s.unit} ${(t.pick.indexOf(i)>=0?t.pick.indexOf(i):0)+1}`,e:ENTRIES[k][i],ids:ENTRIES[k][i].ids.filter(id=>log[id])}));
   const wrap=el('div',{class:'wrap'});
   wrap.append(el('p',{class:'muted'},`Here is the work you did today. Redo any wrong answers for ${REDO_PTS} EXP each (up to ${SEC_CAP} EXP for this section today).`));
   if(!groups.some(g=>g.ids.length))wrap.append(el('div',{class:'card'},'Nothing done yet today.'));
@@ -498,7 +503,7 @@ function recap(k){
     const rows=g.ids.map(id=>{const it=ITEMS[id],L=log[id],k2=st(id);
       const q=s.mode==='type'?snippet(it.q.stem.join(' '),90):`(${it.dn})`+(it.q?' '+snippet(it.q.stem.join(' ')||'',60):'');
       return el('div',{class:'rc '+k2},el('div',{class:'rq'},el('b',null,q)),
-        el('div',{class:'ra'},el('span',{class:'muted small'},'Your answer: '),(L.a.length?L.a.join('  →  '):'(none)')),
+        el('div',{class:'ra'},el('span',{class:'muted small'},'Your answer: '),(L.a.length?L.a.join('  →  '):(L.old?'not recorded (done before the latest update)':'(none)'))),
         L.ra&&L.ra.length?el('div',{class:'ra'},el('span',{class:'muted small'},'On redo: '),L.ra.join('  →  ')):null,
         el('div',{class:'ra'},el('span',{class:'muted small'},'Correct answer: '),el('b',null,rightAnswer(it))),
         el('div',{class:'rs'},{ok:'✅ Right first time',ok2:'✅ Right on the second try',fixed:'✅ Fixed on redo',bad:'❌ Wrong'}[k2]))});
