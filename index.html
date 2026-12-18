@@ -242,7 +242,12 @@ const DEFAULT_SCHED={
  5:['VOCAB_CLOZE','VISUAL','EDITING','COMPRE_CLOZE','GRAMMAR_MCQ'],
  6:['SYNTHESIS','VOCAB_MCQ','GRAMMAR_CLOZE','EDITING','VISUAL'],
  0:['COMPRE_CLOZE','VOCAB_CLOZE','GRAMMAR_MCQ','SYNTHESIS','VOCAB_MCQ']};
-const MAX_OPEN=5, PER_DAY=5, DAILY5_BONUS=25, SET_BONUS=10, POINTS=2;
+const MAX_OPEN=5, PER_DAY=5;
+// Points: every section can earn at most SEC_CAP a day, and all practice together at most DAY_CAP.
+const DAY_CAP=200, SEC_CAP=40;
+const MCQ_PTS=6, MCQ_DONE=10;            // MCQ/Synthesis: 5 questions x 6 + 10 for finishing = 40
+const PASS_ANS=4, PASS_DONE=3, PASS_ALL5=5; // passages: (4 for answers + 3 for finishing) x 5 + 5 = 40
+const REDO_PTS=2;                         // redoing a mistake correctly (counts towards the 200)
 
 /* ---------------- state & storage ---------------- */
 function freshState(){return {v:2,earned:0,spent:0,done:{},mis:{},rot:{},day:null,city:{lv:0,it:[]},set:{sched:JSON.parse(JSON.stringify(DEFAULT_SCHED)),pin:null},t:0}}
@@ -365,24 +370,27 @@ function today(sec){const D=day();let t=D.s[sec];
 function pick5(sec){const E=ENTRIES[sec];const idx=E.map((e,i)=>i);const full=i=>mastered(E[i].ids)===E[i].ids.length;
   return idx.filter(i=>!full(i)).concat(idx.filter(full)).slice(0,PER_DAY)}
 function todayDone(sec){const t=today(sec);return SEC[sec].mode==='type'?t.ids.every(id=>id in t.r):t.p.length>=PER_DAY}
-function todayLabel(sec){const t=today(sec);if(SEC[sec].mode==='type'){const n=Object.keys(t.r).length;return `Today: ${t.type} · ${n}/${t.ids.length}`}return `Today: ${t.p.length}/${PER_DAY} ${SEC[sec].unit.toLowerCase()}s`}
-function bonus(n,why){S.earned+=n;if(sess)sess.gain+=n;save();updExp();setTimeout(()=>toast(`+${n} EXP · ${why}`),700)}
+function todayLabel(sec){const t=today(sec);const e=` · ${t.pts||0}/${SEC_CAP} EXP`;if(SEC[sec].mode==='type'){const n=Object.keys(t.r).length;return `Today: ${t.type} · ${n}/${t.ids.length}`+e}return `Today: ${t.p.length}/${PER_DAY} ${SEC[sec].unit.toLowerCase()}s`+e}
+const dayPts=()=>(day().pts||0);
+function grant(n,sec){const D=day();D.pts=D.pts||0;let g=Math.min(n,DAY_CAP-D.pts);if(sec){const t=today(sec);t.pts=t.pts||0;g=Math.min(g,SEC_CAP-t.pts);if(g>0)t.pts+=g}g=Math.max(0,g);if(g>0){D.pts+=g;S.earned+=g;if(sess)sess.gain+=g}return g}
+function bonus(n,why,sec){const g=grant(n,sec);save();updExp();if(g)setTimeout(()=>toast(`+${g} EXP · ${why}`),700);return g}
 function afterResolve(id,result){
   if(!sess)return;const it=ITEMS[id];
   if(sess.daily&&SEC[it.sec].mode==='type'){const t=today(it.sec);if(t.ids.includes(id)&&!(id in t.r)){t.r[id]=result;
-      if(!t.b&&t.ids.every(x=>x in t.r)){t.b=1;bonus(SET_BONUS,'5 questions done today!')}save()}}
+      if(!t.b&&t.ids.every(x=>x in t.r)){t.b=1;bonus(MCQ_DONE,'5 questions done today!',it.sec)}save()}}
   if(sess.daily&&sess.pidx!=null){const u=sess.units[0];if(u.ids.every(x=>x in sess.res)&&!sess.pcounted){sess.pcounted=true;const t=today(it.sec);
-      if(!t.p.includes(sess.pidx)&&t.p.length<PER_DAY){t.p.push(sess.pidx);bonus(SET_BONUS,`${SEC[it.sec].unit} finished!`);
-        if(t.p.length>=PER_DAY&&!t.b){t.b=1;bonus(DAILY5_BONUS,`all ${PER_DAY} ${SEC[it.sec].unit.toLowerCase()}s done today!`)}}save()}}
+      if(!t.p.includes(sess.pidx)&&t.p.length<PER_DAY){t.p.push(sess.pidx);const c=u.ids.filter(x=>sess.res[x]).length;
+        sess.pscore=[c,u.ids.length];bonus(Math.round(PASS_ANS*c/u.ids.length)+PASS_DONE,`${c}/${u.ids.length} correct, ${SEC[it.sec].unit.toLowerCase()} finished!`,it.sec);
+        if(t.p.length>=PER_DAY&&!t.b){t.b=1;bonus(PASS_ALL5,`all ${PER_DAY} ${SEC[it.sec].unit.toLowerCase()}s done today!`,it.sec)}}save()}}
 }
 
 /* ---------------- EXP & results ---------------- */
 function resolveItem(id,result){
-  const prev=S.done[id];const g=result?POINTS:0;
+  const prev=S.done[id];const it=ITEMS[id];const daily=sess&&sess.daily;let g=0;
+  if(result){if(daily&&SEC[it.sec].mode==='type')g=grant(MCQ_PTS,it.sec);else if(!daily)g=grant(REDO_PTS,null)}
   if(result){S.done[id]='c';delete S.mis[id]}else{if(prev!=='c')S.done[id]='w';S.mis[id]=Date.now()}
-  S.earned+=g;
-  if(sess){sess.gain+=g;sess.res[id]=result;}
-  save();updExp();if(g)toast(`+${g} EXP`);
+  if(sess){sess.res[id]=result;}
+  save();updExp();if(g)toast(`+${g} EXP`);else if(result&&dayPts()>=DAY_CAP)toast(`You have reached today's ${DAY_CAP} EXP. Great work!`);
   afterResolve(id,result);
   return g;
 }
@@ -406,7 +414,7 @@ function home(){
   mount(el('div',{class:'top'},el('h1',null,'Island Wonder'),Cloud.user?el('span',{class:'sync',id:'sync'},statusText()):null,el('span',{class:'exp',id:'expPill'},`⭐ ${bal()} EXP`)),
     el('div',{class:'wrap'},
     el('div',{class:'hello'},el('div',null,el('h2',{style:'margin:0'},Cloud.user?`Hi, ${Cloud.name}!`:'Hi there!'),
-      el('span',{class:'muted'},`${DAYS[d.getDay()]}day, ${d.getDate()} ${d.toLocaleString('en-GB',{month:'long'})} · ${open.length} section${open.length===1?'':'s'} open today`))),
+      el('span',{class:'muted'},`${d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})} · ${open.length} section${open.length===1?'':'s'} open today · ⭐ ${dayPts()}/${DAY_CAP} EXP earned today`))),
     el('div',{class:'hero'},
       el('button',{class:'hcard h-island',onclick:()=>city(),id:'goIsland'},el('span',{class:'big'},'🏝️'),el('div',null,el('b',null,'My Island'),el('span',null,built?`${built} buildings · keep building!`:'Spend EXP to build your island'))),
       el('button',{class:'hcard h-arc',onclick:()=>arcade(),id:'goArcade'},el('span',{class:'big'},'🕹️'),el('div',null,el('b',null,'Arcade'),el('span',null,'Word games, idioms, riddles and jokes'))),
@@ -428,7 +436,7 @@ function openSection(k){
   mount(topbar(s.name,home),el('div',{class:'wrap'},
     el('div',{class:'daily'},el('b',null,`${t.p.length} of ${PER_DAY} ${s.unit.toLowerCase()}s done today`),
       el('div',{class:'dots'},Array.from({length:PER_DAY},(_,i)=>el('i',{class:i<t.p.length?'on':''}))),
-      el('span',{class:'muted small'},`${POINTS} EXP for each correct answer · +${SET_BONUS} EXP for each ${s.unit.toLowerCase()} finished · +${DAILY5_BONUS} EXP for finishing all ${PER_DAY} today`)),
+      el('span',{class:'muted small'},`Up to ${SEC_CAP} EXP a day: each ${s.unit.toLowerCase()} gives up to ${PASS_ANS} for correct answers + ${PASS_DONE} for finishing, and finishing all ${PER_DAY} gives ${PASS_ALL5} more.`)),
     el('p',{class:'muted'},`Today's ${s.unit.toLowerCase()}s. Do them in any order:`),body));
 }
 function startPassage(k,i,pos){const e=ENTRIES[k][i];
@@ -512,7 +520,7 @@ function markSyn(ansArr,stu){if(!String(stu).trim())return false;const sv=new Se
 /* ---------------- item widgets ---------------- */
 function fbEl(){return el('div',{class:'fb'})}
 function setFb(f,cls,t){f.className='fb '+cls;f.textContent=t}
-function doneMsg(r,g){return r===1?`Correct! +${g} EXP`:r===2?`Correct on the second try! +${g} EXP`:'Not this time.'}
+function doneMsg(r,g){const e=g?` +${g} EXP`:'';return r===1?`Correct!${e}`:r===2?`Correct on the second try!${e}`:'Not this time.'}
 function modelBox(title,lines){return el('div',{class:'model',html:`<b>${esc(title)}</b>`+lines.map(l=>`<div>${inline(l)}</div>`).join('')})}
 
 function mcqWidget(it,label,stemHtml){
@@ -1071,7 +1079,7 @@ function cityTap(c,r){
     S.city.it.splice(i,1);S.spent-=back;save();toast(`Removed · +${back} EXP back`);city();window.scrollTo(0,sy)}
 }
 
-window.P2={IDIOMS,WS_THEMES,ITEMS,SEC_ITEMS,ENTRIES,markWord,markSyn,textAlts,synAlts,gcParse,get S(){return S},set S(v){S=v},resolveItem,home,city,mistakes,openSection,parentHome,today,canPlace,occGrid,BLD,BK,isLand,Cloud,boot};
+window.P2={day,dayPts,IDIOMS,WS_THEMES,ITEMS,SEC_ITEMS,ENTRIES,markWord,markSyn,textAlts,synAlts,gcParse,get S(){return S},set S(v){S=v},resolveItem,home,city,mistakes,openSection,parentHome,today,canPlace,occGrid,BLD,BK,isLand,Cloud,boot};
 boot();
 
 </script>
