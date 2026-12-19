@@ -981,7 +981,8 @@ function sciLoad(g){
   if(SCI[g])return Promise.resolve(SCI[g]);
   const ready=()=>{const t=window.SCI_T&&window.SCI_T[g];if(!t)throw new Error('missing');t.g=g;t.by={};t.q.forEach(q=>t.by['S'+q.id]=q);SCI[g]=t;return t};
   if(window.SCI_T&&window.SCI_T[g])return Promise.resolve(ready());
-  return loadScript(SCI_DIR+g+'.js').then(ready);
+  // look in the science folder first, then next to index.html (GitHub uploads can drop the folder)
+  return loadScript(SCI_DIR+g+'.js').catch(()=>loadScript(g+'.js')).then(ready);
 }
 function sciShuffle(a,seed){a=a.slice();let s=0;for(const ch of seed)s=(s*31+ch.charCodeAt(0))>>>0;
   for(let i=a.length-1;i>0;i--){s=(s*1103515245+12345)>>>0;const j=s%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -1035,7 +1036,7 @@ function sciHome(){
   mount(topbar('Science',home),el('div',{class:'wrap'},el('p',{class:'muted'},'Loading the questions…')));
   sciLoad(g).then(T=>sciHomeShow(T),()=>mount(topbar('Science',home),el('div',{class:'wrap'},el('div',{class:'card'},
     el('h2',{style:'margin-top:0'},'The Science questions could not load'),
-    el('p',null,`The file ${SCI_DIR}${g}.js was not found. If you put this website on GitHub, upload the “science” folder next to index.html.`),
+    el('p',null,`The file ${g}.js was not found. If you put this website on GitHub, upload the Science files (such as ${g}.js) next to index.html.`),
     el('button',{class:'btn',onclick:sciHome},'Try again')))));
 }
 function sciHomeShow(T){
