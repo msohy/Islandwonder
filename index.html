@@ -1276,7 +1276,7 @@ const cellsOf=(b,rot)=>rot?b.cells.map(([x,y])=>[y,x]):b.cells;
 const dimsOf=(b,rot)=>rot?[b.h,b.w]:[b.w,b.h];
 function isLand(c,r,lv=CITY().lv){if(c<0||r<0||c>=COLS||r>=ROWS)return false;const L=LV[lv];const dx=(c+0.5-COLS/2)/L.rx,dy=(r+0.5-ROWS/2)/L.ry;return dx*dx+dy*dy<=1}
 function isCoast(c,r){return isLand(c,r)&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>!isLand(c+a,r+b))}
-function occGrid(){const g={};CITY().it.forEach((x,i)=>{const b=BK[x[0]];if(!b)return;cellsOf(b,x[4]).forEach(([a,d])=>g[(x[1]+a)+','+(x[2]+d)]=i)});return g}
+function occGrid(skip){const g={};CITY().it.forEach((x,i)=>{const b=BK[x[0]];if(!b||i===skip)return;cellsOf(b,x[4]).forEach(([a,d])=>g[(x[1]+a)+','+(x[2]+d)]=i)});return g}
 function canPlace(b,c,r,g,rot=0){const [w,h]=dimsOf(b,rot);if(c<0||r<0||c+w>COLS||r+h>ROWS)return false;let coast=false;
   for(const [a,d] of cellsOf(b,rot)){const x=c+a,y=r+d;if(g[x+','+y]!=null)return false;if(!isLand(x,y))return false;if(isCoast(x,y))coast=true}
   return b.on!=='coast'||coast}
@@ -1551,17 +1551,17 @@ function harbourShip(x){const b=BK.harbour;const cells=cellsOf(b,x[4]).map(([a,d
     return {d:c+r+a+d,s:`<g transform="translate(${f1(P[0])},${f1(P[1])})"><g>${`<g transform="scale(${dx<0?-1:1},1) scale(.8)">${SEA.ship()}</g>`}<animateTransform attributeName="transform" type="translate" values="${dx} ${dy};0 0;0 0;${dx} ${dy};${dx} ${dy}" keyTimes="0;.3;.6;.9;1" dur="16s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;1;1;0" keyTimes="0;.1;.6;.85;1" dur="16s" repeatCount="indefinite"/></g></g>`}}
   return null}
 function citySvg(){
-  const C=CITY(),g=occGrid();let sides='',land='',ground='',over='';const roads=new Map(C.it.filter(x=>x[0]==='road').map(x=>[x[1]+','+x[2],x[4]||0]));const rset=new Set(roads.keys());
+  const C=CITY(),mv=CM.mode==='move'&&CM.mi!=null?CM.mi:null,g=occGrid(mv);let sides='',land='',ground='',over='';const roads=new Map(C.it.filter((x,i)=>x[0]==='road'&&i!==mv).map(x=>[x[1]+','+x[2],x[4]||0]));const rset=new Set(roads.keys());
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){if(!isLand(c,r))continue;
     if(!isLand(c,r+1))sides+=faceL(c,c+1,r+1,-14,0,'#b8865a');if(!isLand(c+1,r))sides+=faceR(c+1,r,r+1,-14,0,'#9c6f47');
     land+=flat(c,r,1,1,0,isCoast(c,r)?'#f0d58c':'#8fd16b','stroke="#ffffff" stroke-opacity=".35" stroke-width="1"')}
   roads.forEach((rot,k)=>{const [c,r]=k.split(',').map(Number);ground+=roadIso(c,r,rset,rot)});
-  const objs=C.it.map((x,i)=>({x,i,b:BK[x[0]]})).filter(o=>o.b&&o.b.k!=='road').map(o=>({...o,d:depth(o.b,o.x[1],o.x[2],o.x[4]),s:`<g data-i="${o.i}">${drawB(o.b,o.x[1],o.x[2],o.x[4])}</g>`}));
+  const objs=C.it.map((x,i)=>({x,i,b:BK[x[0]]})).filter(o=>o.b&&o.b.k!=='road').map(o=>({...o,d:depth(o.b,o.x[1],o.x[2],o.x[4]),s:`<g data-i="${o.i}"${o.i===mv?' opacity=".3"':''}>${drawB(o.b,o.x[1],o.x[2],o.x[4])}</g>`}));
   C.it.filter(x=>x[0]==='harbour').forEach(x=>{const h=harbourShip(x);if(h)objs.push({d:h.d,s:h.s})});
-  if(CM.mode==='place'&&CM.pv){const b=BK[CM.k];objs.push({d:depth(b,CM.pv[0],CM.pv[1],CM.rot)+.01,s:`<g opacity=".7">${cellsOf(b,CM.rot).map(([a,d])=>flat(CM.pv[0]+a,CM.pv[1]+d,1,1,1,'#ffd23f','opacity=".6"')).join('')}${b.k==='road'?roadIso(CM.pv[0],CM.pv[1],rset,CM.rot):drawB(b,CM.pv[0],CM.pv[1],CM.rot)}</g>`})}
+  if((CM.mode==='place'||mv!=null)&&CM.pv){const b=BK[CM.k];objs.push({d:depth(b,CM.pv[0],CM.pv[1],CM.rot)+.01,s:`<g opacity=".7">${cellsOf(b,CM.rot).map(([a,d])=>flat(CM.pv[0]+a,CM.pv[1]+d,1,1,1,'#ffd23f','opacity=".6"')).join('')}${b.k==='road'?roadIso(CM.pv[0],CM.pv[1],rset,CM.rot):drawB(b,CM.pv[0],CM.pv[1],CM.rot)}</g>`})}
   objs.sort((a,b)=>a.d-b.d);
-  if(CM.mode==='place'){const b=BK[CM.k];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(canPlace(b,c,r,g,CM.rot))over+=flat(c+.08,r+.08,.84,.84,1,'#2bb673','opacity=".55" stroke="#fff" stroke-width="1.5" class="ok-tile"');}
-  if(CM.mode==='bulldoze')C.it.forEach(x=>{const b=BK[x[0]];if(b)cellsOf(b,x[4]).forEach(([a,d])=>{over+=flat(x[1]+a+.06,x[2]+d+.06,.88,.88,1,'none','stroke="#e24b4b" stroke-width="2.5" stroke-dasharray="5 4"')})});
+  if(CM.mode==='place'||mv!=null){const b=BK[CM.k];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(canPlace(b,c,r,g,CM.rot))over+=flat(c+.08,r+.08,.84,.84,1,'#2bb673','opacity=".55" stroke="#fff" stroke-width="1.5" class="ok-tile"');}
+  if(CM.mode==='bulldoze'||(CM.mode==='move'&&mv==null)){const col=CM.mode==='move'?'#2f7de1':'#e24b4b';C.it.forEach(x=>{const b=BK[x[0]];if(b)cellsOf(b,x[4]).forEach(([a,d])=>{over+=flat(x[1]+a+.06,x[2]+d+.06,.88,.88,1,'none',`stroke="${col}" stroke-width="2.5" stroke-dasharray="5 4"`)})})}
   let waves='';for(let i=0;i<16;i++){const c=(i*5.3)%COLS,r=(i*3.7)%ROWS;if(!isLand(Math.floor(c),Math.floor(r))){const [x,y]=Pt(c,r,0);waves+=`<path d="M${f1(x)} ${f1(y)} q8 -5 16 0 q8 5 16 0" stroke="#bfeaf5" stroke-width="2" fill="none" opacity=".6" class="drift" style="animation-delay:-${i}s"/>`}}
   const x0=Pt(0,ROWS)[0]-30,x1=Pt(COLS,0)[0]+30,y0=-190,y1=Pt(COLS,ROWS)[1]+40;
   return `<svg id="citySvg" viewBox="${x0} ${y0} ${x1-x0} ${y1-y0}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Your island">${ISO_DEFS}
@@ -1577,13 +1577,14 @@ function cityTile(ev,svg){const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.
   const a=p.x/(TW/2),b=p.y/(TH/2);return [Math.floor((a+b)/2),Math.floor((b-a)/2)]}
 function addSea(b){const pr=bprice(b);if(owned(b.k)>=bmax(b))return;if(!affordable(pr)){toast('Not enough EXP yet. Keep practising!');return}
   CITY().sea.push([b.k,pr]);if(!SANDBOX){S.spent+=pr;save()}toast(`${b.n} added!`);city()}
-function dropSea(b){const C=CITY();let i=-1;C.sea.forEach((x,j)=>{if(x[0]===b.k)i=j});if(i<0)return;const back=SANDBOX?0:Math.floor((C.sea[i][1]||b.p)/2);
+function dropSea(b){const C=CITY();let i=-1;C.sea.forEach((x,j)=>{if(x[0]===b.k)i=j});if(i<0)return;const back=SANDBOX?0:(C.sea[i][1]||b.p);
   C.sea.splice(i,1);if(!SANDBOX){S.spent-=back;save()}toast(SANDBOX?'Removed':`Removed · +${back} EXP back`);city()}
 function city(){
-  sess=null;stopAnim();const C=CITY();CM={mode:CM.mode==='bulldoze'||(CM.mode==='place'&&BK[CM.k])?CM.mode:null,k:CM.k,cat:CM.cat||'Basics',pv:CM.mode==='place'?CM.pv:null,rot:CM.rot||0};
+  sess=null;stopAnim();const C=CITY();CM={mode:CM.mode==='bulldoze'||CM.mode==='move'||(CM.mode==='place'&&BK[CM.k])?CM.mode:null,k:CM.k,cat:CM.cat||'Basics',pv:CM.mode==='place'||CM.mode==='move'?CM.pv:null,rot:CM.rot||0,mi:CM.mode==='move'?CM.mi:null};
   const lv=C.lv;const built=C.it.filter(x=>x[0]!=='road').length+C.sea.length;const cb=BK[CM.k];
   const hint=CM.mode==='place'?(CM.pv?`Tap the same spot again to build the ${cb.n} there. Tap ↻ Rotate to turn it, or another green square to move it.`:`Building: ${cb.n}${SANDBOX?'':` (⭐ ${bprice(cb)})`}. Tap ↻ Rotate to turn it, then tap a green square to see where it goes.`)
-    :CM.mode==='bulldoze'?(SANDBOX?'Bulldozer: tap something to remove it.':'Bulldozer: tap something to remove it. You get half its price back.'):'Choose something to build, then tap the map. Sea animals and boats swim and sail around the island.';
+    :CM.mode==='bulldoze'?(SANDBOX?'Bulldozer: tap something to remove it.':'Bulldozer: tap something to remove it. You get all its EXP back.')
+    :CM.mode==='move'?(CM.mi==null?'Move: tap something on your island to pick it up. Moving is free.':CM.pv?`Tap the same spot again to put the ${cb.n} down there. Tap ↻ Rotate to turn it.`:`Moving the ${cb.n}. Tap ↻ Rotate to turn it, then tap a green square.`):'Choose something to build, then tap the map. Sea animals and boats swim and sail around the island.';
   const tabs=el('div',{class:'tabs'},CATS.map(c=>el('button',{class:'chip'+(c===CM.cat?' on':''),onclick:()=>{CM.cat=c;city()}},c)));
   const shop=el('div',{class:'shop strip'},BLD.filter(b=>b.cat===CM.cat).map(b=>{const n=owned(b.k),full=n>=bmax(b),pr=bprice(b);
     if(b.on==='sea')return el('div',{class:'sh','data-k':b.k},el('div',{class:'tw',html:thumbSvg(b)}),el('b',null,b.n),el('small',null,`${n}/${bmax(b)} ${['boat','ferry'].includes(b.k)?'sailing':'swimming'}`),
@@ -1594,7 +1595,8 @@ function city(){
       el('span',{class:'price'},full?'All built ✓':SANDBOX?'Free':`⭐ ${pr}`))}));
   const map=el('div',{class:'isl',id:'cityMap',html:citySvg()});
   map.addEventListener('click',ev=>{const svg=map.querySelector('svg');const gi=ev.target.closest&&ev.target.closest('[data-i]');
-    if(CM.mode==='bulldoze'&&gi){removeAt(+gi.dataset.i);return}const [c,r]=cityTile(ev,svg);cityTap(c,r)});
+    if(CM.mode==='bulldoze'&&gi){removeAt(+gi.dataset.i);return}
+    if(CM.mode==='move'&&CM.mi==null&&gi){pickUp(+gi.dataset.i);return}const [c,r]=cityTile(ev,svg);cityTap(c,r)});
   const exp=SANDBOX?el('button',{class:'btn alt',onclick:()=>{SANDBOX={lv:LV.length-1,it:[],sea:[]};city()}},'Clear test island'):(lv<LV.length-1?el('button',{class:'btn sun',id:'expandBtn',disabled:bal()<EXPAND[lv],onclick:()=>{if(bal()<EXPAND[lv])return;S.spent+=EXPAND[lv];S.city.lv++;save();toast('🏝️ Your island grew bigger!');city()}},`🏝️ Bigger island · ⭐ ${EXPAND[lv]}`):null);
   const back=SANDBOX?()=>{stopAnim();SANDBOX=null;CM={mode:null,k:null,cat:'Basics',pv:null,rot:0};parentHome()}:()=>{stopAnim();home()};
   const sy=window.scrollY;
@@ -1603,8 +1605,9 @@ function city(){
       el('span',{class:'muted'},SANDBOX?'This test island is not saved and does not change your child\'s island.':`⭐ ${bal()} EXP to spend · ${built} things built`)),
     tabs,shop,
     el('div',{class:'cbar'},el('div',{class:'hint',id:'cityHint'},hint),
-      el('div',{class:'row'},CM.mode==='place'?el('button',{class:'btn',id:'rotateBtn',onclick:()=>{CM.rot=CM.rot?0:1;city()}},`↻ Rotate ${shapeGridText(cb,CM.rot)}`):null,
-        CM.mode?el('button',{class:'btn alt',onclick:()=>{CM.mode=null;CM.pv=null;city()}},'Done'):null,
+      el('div',{class:'row'},CM.mode==='place'||(CM.mode==='move'&&CM.mi!=null)?el('button',{class:'btn',id:'rotateBtn',onclick:()=>{CM.rot=CM.rot?0:1;city()}},`↻ Rotate ${shapeGridText(cb,CM.rot)}`):null,
+        CM.mode?el('button',{class:'btn alt',id:'doneBtn',onclick:()=>{CM.mode=null;CM.pv=null;CM.mi=null;city()}},CM.mode==='move'&&CM.mi!=null?'Cancel':'Done'):null,
+        el('button',{class:'btn alt'+(CM.mode==='move'?' on':''),id:'moveBtn',onclick:()=>{CM={mode:CM.mode==='move'?null:'move',k:null,cat:CM.cat,pv:null,rot:0,mi:null};city()}},'✋ Move'),
         el('button',{class:'btn alt'+(CM.mode==='bulldoze'?' on':''),id:'bulldozeBtn',onclick:()=>{CM={mode:CM.mode==='bulldoze'?null:'bulldoze',k:null,cat:CM.cat,pv:null,rot:0};city()}},'🚜 Bulldozer'),exp)),
     map));
   window.scrollTo(0,sy);
@@ -1612,7 +1615,7 @@ function city(){
   startAnim();
 }
 const shapeGridText=(b,rot)=>{const [w,h]=dimsOf(b,rot);return w*h>1?`(${w}×${h})`:''};
-function removeAt(i){const C=CITY();const x=C.it[i];if(!x)return;const back=SANDBOX?0:Math.floor((x[3]||BK[x[0]].p)/2);
+function removeAt(i){const C=CITY();const x=C.it[i];if(!x)return;const back=SANDBOX?0:(x[3]||BK[x[0]].p);
   C.it.splice(i,1);if(!SANDBOX){S.spent-=back;save()}toast(SANDBOX?'Removed':`Removed · +${back} EXP back`);city()}
 function cityTap(c,r){
   if(CM.mode==='place'){const b=BK[CM.k];const pr=bprice(b);
@@ -1623,7 +1626,14 @@ function cityTap(c,r){
     const again=owned(b.k)<bmax(b)&&affordable(bprice(b))&&b.k==='road';if(!again)CM.mode=null;
     if(b.k!=='road')toast(`${b.n} built!`);city();return}
   if(CM.mode==='bulldoze'){const i=occGrid()[c+','+r];if(i!=null)removeAt(i)}
+  if(CM.mode==='move'){
+    if(CM.mi==null){const i=occGrid()[c+','+r];if(i!=null)pickUp(i);return}
+    const x=CITY().it[CM.mi],b=BK[x[0]];
+    if(!canPlace(b,c,r,occGrid(CM.mi),CM.rot)){toast(b.on==='coast'?'This must stay next to the sea.':'It does not fit there. Try a green square.');return}
+    if(b.k!=='road'&&!(CM.pv&&CM.pv[0]===c&&CM.pv[1]===r)){CM.pv=[c,r];city();return}
+    x[1]=c;x[2]=r;x[4]=CM.rot;if(!SANDBOX)save();toast(`${b.n} moved!`);CM.mi=null;CM.pv=null;CM.k=null;CM.rot=0;city()}
 }
+function pickUp(i){const x=CITY().it[i];if(!x)return;CM.mi=i;CM.k=x[0];CM.rot=x[4]||0;CM.pv=null;city()}
 function sandbox(){SANDBOX={lv:LV.length-1,it:[],sea:[]};CM={mode:null,k:null,cat:'Basics',pv:null,rot:0};city()}
 
 window.P2={startAnim,stopAnim,CM:()=>CM,get sess(){return sess},sandbox,recap,ISO,day,dayPts,IDIOMS,WS_THEMES,ITEMS,SEC_ITEMS,ENTRIES,markWord,markSyn,textAlts,synAlts,gcParse,get S(){return S},set S(v){S=v},resolveItem,home,englishHome,sciHome,sciState,sciLoad,SCI,smMark,city,mistakes,openSection,parentHome,today,canPlace,occGrid,BLD,BK,isLand,Cloud,boot};
