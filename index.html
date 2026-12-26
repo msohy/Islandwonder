@@ -290,6 +290,12 @@ th.we{color:#6b7c88}.warnx{color:#b7791f}.okx{color:#1e8a4f}
 .report h1{font-size:26px;margin:0 0 4px}.rq{border-top:2px solid #dde5ea;padding:10px 0;break-inside:avoid}.rq .qimg{display:block;max-width:100%;margin:8px auto}
 .ropts li{margin:3px 0}
 @media print{.top,.noprint,.next{display:none!important}body{background:#fff}.wrap{max-width:none;padding:0}.model{background:#f6f6f6}}
+.msecs{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+.msec{padding:14px 16px}.msec-head{display:flex;align-items:center;gap:12px}.msec-head b{font-size:19px;min-width:150px}.msec-head span{flex:1;text-align:center}
+.bubs{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.bub{width:46px;height:46px;border-radius:50%;border:2px solid #d7e2ea;background:#f4f8fb;font:inherit;font-weight:800;font-size:17px;cursor:pointer;color:#163246}
+.bub.ok{background:#21a367;border-color:#21a367;color:#fff}.bub.part{background:#f0b429;border-color:#f0b429;color:#fff}.bub.no{background:#e24b4b;border-color:#e24b4b;color:#fff}
+.bub.rev{border-style:dashed;border-color:#2f7de1}
 </style>
 </head>
 <body>
@@ -1354,15 +1360,25 @@ function mathHomeShow(){
     t.changed?el('div',{class:'rest'},'📅 The topic was changed, so the questions you had not started were swapped.'):null,
     el('div',{class:'daily'},el('b',null,`Topic: ${tp.n}`),
       el('span',{class:'muted small'},`${askedN} of ${tot} questions done in this topic · ${dl?`about ${dl} more day${dl>1?'s':''} of questions`:'last questions!'}`),
-      all?el('div',{class:'dots'},t.ids.map(id=>el('i',{class:t.log[id]?'on':''}))):null,
       el('span',{class:'muted small'},all?`${n} of ${all} done today · ${mathPts()}/${MATH_CAP} EXP. Multiple choice ${MATH_PTS.m} EXP, short answer ${MATH_PTS.s} EXP, word problem ${MATH_PTS.w} EXP.`:'')),
-    !all?el('div',{class:'card'},t.we?'Nothing to practise this weekend. Enjoy your rest! 🌴':'No questions today.'):
-    el('div',{class:'row',style:'margin:12px 0'},
-      done?el('button',{class:'btn',id:'mathRecap',onclick:mathRecap},'See my answers'):el('button',{class:'btn sun',id:'mathStart',onclick:()=>mathRun(t.ids.filter(id=>!t.log[id]),{daily:true,we:t.we})},n?'Continue ›':(t.we?'Start (optional) ›':'Start today’s questions ›')),
+    !all?el('div',{class:'card'},'No questions today.'):mathSections(t),
+    !all?null:el('div',{class:'row',style:'margin:12px 0'},
+      done?el('button',{class:'btn',id:'mathRecap',onclick:()=>mathRecap()},'See all my answers'):null,
       mis.length?el('button',{class:'btn alt',id:'mathMis',onclick:()=>mathRun(mis,{redo:true,title:'Maths mistakes'})},`🔁 Practise my mistakes (${mis.length})`):null,
-      el('button',{class:'btn alt',id:'mathWeak',onclick:()=>mathReport(g)},'📄 Weak questions')),
-    all?el('div',{class:'list'},rows):null));
+      el('button',{class:'btn alt',id:'mathWeak',onclick:()=>mathReport(g)},'📄 Weak questions'))));
   PAGE=mathHome;t.changed=false}
+
+const MATH_SEC=[{k:'m',n:'MCQ',ic:'🔘'},{k:'s',n:'Short answer',ic:'✏️'},{k:'w',n:'Word problems',ic:'🧩'}];
+function mathSections(t){const st=mathState(),g=t.g;
+  return el('div',{class:'msecs'},MATH_SEC.map(sec=>{const ids=t.ids.filter(id=>qType(id)===sec.k);if(!ids.length)return null;
+    const left=ids.filter(id=>!t.log[id]),dn=ids.length-left.length;
+    const state=id=>{const L=t.log[id];if(!L)return '';if(sec.k==='m')return L.r===1?'ok':L.r===2?'part':'no';return L.sc>=L.max?'ok':L.sc>0?'part':'no'};
+    const go=from=>mathRun(from,{daily:true,we:t.we});
+    return el('div',{class:'card msec','data-sec':sec.k},
+      el('div',{class:'msec-head'},el('b',null,`${sec.ic} ${sec.n}`),el('span',{class:'muted'},`${dn}/${ids.length} done · ${MATH_PTS[sec.k]} EXP each`),
+        left.length?el('button',{class:'btn mini','data-start':sec.k,onclick:()=>go(left)},dn?'Continue':'Start'):el('button',{class:'btn mini alt','data-review':sec.k,onclick:()=>mathRecap(ids[0],sec.k)},'✓ Review')),
+      el('div',{class:'bubs'},ids.map((id,i)=>{const s=state(id),rev=(st.asked[g]||[]).includes(id)&&!t.log[id];
+        return el('button',{class:'bub '+s+(rev?' rev':''),'data-q':id,title:rev?'Review question':'',onclick:()=>t.log[id]?mathRecap(id,sec.k):go([id].concat(left.filter(x=>x!==id)))},String(i+1))})))}))}
 
 /* weak questions summary: print or save as PDF, or download */
 function mathWeakIds(g){const st=mathState();return Object.keys(st.ans).filter(id=>st.ans[id].g===g&&(st.mis[id]||st.done[id]==='w'||st.done[id]==='p'))}
@@ -1397,10 +1413,10 @@ function mathShow(){
   const s=sess,id=s.ids[s.idx],q=mathQ(id);const back=()=>{sess=null;mathHome()};
   const last=s.idx+1>=s.ids.length;
   const nextBtn=el('button',{class:'btn sun',id:'nextBtn',disabled:true,onclick:()=>{s.idx++;s.idx<s.ids.length?mathShow():mathFinish()}},last?'Finish ✓':'Next ›');
-  const t=day().math;const off=s.daily?t.ids.indexOf(id):s.idx,tot=s.daily?t.ids.length:s.ids.length;
-  const prog=el('div',{class:'prog'},Array.from({length:tot},(_,i)=>el('i',{class:i<off?'ok':(i===off?'on':'')})));
+  const t=day().math;const secIds=s.daily?t.ids.filter(x=>qType(x)===q.k):s.ids;const off=s.daily?secIds.indexOf(id):s.idx,tot=secIds.length;
+  const prog=el('div',{class:'prog'},secIds.map((x,i)=>el('i',{class:(s.daily?t.log[x]:i<off)?'ok':(i===off?'on':'')})));
   const stage=el('div',{id:'stage'});
-  mount(topbar(s.title||`Maths · Question ${off+1} of ${tot}`,back),el('div',{class:'wrap'},prog,
+  mount(topbar(s.title||`${MATH_SEC.find(z=>z.k===q.k).n} · Question ${off+1} of ${tot}`,back),el('div',{class:'wrap'},prog,
     el('div',{class:'muted small',style:'margin-bottom:6px'},`${MATH_TYPE[q.k]} · ${(mathTopic(q.tp[0])||{}).n||''} · ${MATH_PTS[q.k]} EXP`),stage),el('div',{class:'next'},nextBtn));
   const done=r=>{s.res[id]=r;nextBtn.disabled=false};
   q.k==='m'?mathMcq(q,id,stage,done):mathParts(q,id,stage,done);
@@ -1462,17 +1478,18 @@ function mathResolve(id,q,info){
   save();return g}
 function mathFinish(){
   const s=sess;sess=null;const t=day().math;streakCheck();
+  if(s.daily&&!mathDone(t)){toast(`Section done! +${s.gain} EXP`);mathHome();return}
   const r=Object.keys(s.res).map(id=>mathQ(id));
   mount(topbar('Well done!',mathHome),el('div',{class:'wrap'},el('div',{class:'done'},
     el('div',{class:'big'},'➗'),el('h2',null,s.daily&&mathDone(t)?'All of today’s Maths is done!':'All done!'),
     el('div',{class:'stats'},el('div',null,el('b',null,String(r.length)),'questions'),el('div',null,el('b',null,'+'+s.gain),'EXP earned')),
     el('div',{class:'row',style:'justify-content:center'},el('button',{class:'btn',id:'backBtn',onclick:mathHome},'Back to Maths'),
-      s.daily&&mathDone(t)?el('button',{class:'btn alt',id:'recapBtn',onclick:mathRecap},'See my answers'):null,
+      s.daily&&mathDone(t)?el('button',{class:'btn alt',id:'recapBtn',onclick:()=>mathRecap()},'See my answers'):null,
       el('button',{class:'btn alt',onclick:home},'Home'),el('button',{class:'btn alt',onclick:()=>city()},'🏝️ My Island')))));
 }
-function mathRecap(){
+function mathRecap(focus,only){
   sess=null;const t=day().math;const wrap=el('div',{class:'wrap'});const wrong=[];
-  t.ids.forEach((id,i)=>{const q=mathQ(id),L=t.log[id]||{};if(!q)return;const c=el('div',{class:'card rc'});
+  t.ids.filter(id=>!only||qType(id)===only).forEach((id,i)=>{const q=mathQ(id),L=t.log[id]||{};if(!q)return;const c=el('div',{class:'card rc','data-rq':id});
     c.append(el('h3',{style:'margin-top:0'},`Question ${i+1} · ${MATH_TYPE[q.k]}`),mathBody(q));
     if(q.k==='m'){const lab=n=>`(${n})${q.o?' '+q.o[n-1]:''}`;if(q.of)c.append(mathFig(mathT(q),q.of));
       c.append(el('div',{class:'rcl',html:`<b>Your answer:</b> ${(L.a||[]).map(n=>mtx(lab(n))).join(' → ')||'—'}`}),el('div',{class:'rcl',html:`<b>Correct answer:</b> ${mtx(lab(q.a))}`}),
@@ -1485,8 +1502,9 @@ function mathRecap(){
     const so=mathSol(q);so.hidden=false;c.append(so);wrap.append(c)});
   wrap.prepend(el('div',{class:'row',style:'margin-bottom:12px'},
     wrong.length?el('button',{class:'btn sun',id:'redoWrong',onclick:()=>mathRun(wrong,{redo:true,title:'Maths · redo'})},`Redo the ${wrong.length} I got wrong (+${REDO_PTS} EXP each fix)`):el('span',{class:'muted'},'Everything is right. Great work!'),
-    el('button',{class:'btn alt',id:'redoAll',onclick:()=>mathRun(t.ids.slice(),{redo:false,title:'Maths · practise again'})},'Practise all again (no EXP)')));
-  mount(topbar('Maths · today’s work',mathHome),wrap)}
+    el('button',{class:'btn alt',id:'redoAll',onclick:()=>mathRun(t.ids.filter(id=>!only||qType(id)===only),{redo:false,title:'Maths · practise again'})},'Practise again (no EXP)')));
+  mount(topbar(only?`Maths · ${MATH_SEC.find(s=>s.k===only).n}`:'Maths · today’s work',mathHome),wrap);
+  if(focus){const e=wrap.querySelector(`[data-rq="${focus}"]`);if(e)setTimeout(()=>e.scrollIntoView({block:'start'}),30)}}
 
 /* parents: Maths topic order */
 function mathParentCard(){mathState();const st=S.math;
