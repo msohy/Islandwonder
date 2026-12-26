@@ -1050,7 +1050,7 @@ function home(){
         el('div',{class:'bar'},el('i',{style:`width:${open.length?100*engDone/open.length:0}%`})),englishHome),
       card('goScience','s-sci','🔬','Science',tp?`${tp.n} · ${sn}/${stot} done today`:'Waiting for a parent to choose a topic',
         el('div',{class:'bar'},el('i',{style:`width:${100*sn/stot}%`})),sciHome),
-      card('goMaths','s-math','➗','Maths',`${mtp?mtp.n:''} · ${isWeekend()&&!md?'weekend practice':`${mn}/${mt} done today`}`,
+      card('goMaths','s-math','➗','Maths',`${mtp?mtp.n:''} · ${mn}/${mt} done today${isWeekend()?' (optional)':''}`,
         el('div',{class:'bar'},el('i',{style:`width:${mt?100*mn/mt:0}%`})),mathHome)),
     el('div',{class:'hero'},
       el('button',{class:'hcard h-island',onclick:()=>city(),id:'goIsland'},el('span',{class:'big'},'🏝️'),el('div',null,el('b',null,'My Island'),el('span',null,built?`${built} buildings · keep building!`:'Spend EXP to build your island'))),
@@ -1302,17 +1302,17 @@ function mathPickWeekend(g){const st=mathState(),T=MATH[g],seed=todayKey()+'we'+
   const rk=id=>st.mis[id]?0:st.done[id]==='p'?1:st.done[id]==='w'?2:3;
   const pool=sciShuffle(T.q.filter(q=>A.has(q.id)).map(q=>q.id),seed).sort((x,y)=>rk(x)-rk(y));
   return pool.filter(id=>rk(id)<3).slice(0,MATH_WKND)}
-function mathDay(){const D=day(),g=mathCur(),we=isWeekend(),key=(we?'we:':'')+g;
-  if(D.math&&D.math.key===key&&(D.math.ids.length||we))return D.math;
+function mathDay(){const D=day(),g=mathCur(),we=isWeekend(),key=g;
+  if(D.math&&D.math.key===key&&D.math.ids.length)return D.math;
   const old=D.math&&D.math.g===g?D.math:(D.math||null),kept=old?old.ids.filter(id=>old.log[id]&&mathQ(id)&&mathQ(id).tp[0]===g):[];
-  let ids=we?mathPickWeekend(g):kept.concat(mathPickDay(g,kept));
+  let ids=kept.concat(mathPickDay(g,kept));
   const order={m:0,s:1,w:2};ids=[...new Set(ids)].sort((x,y)=>order[qType(x)]-order[qType(y)]);
   D.math={key,g,we,ids,log:old?old.log:{},changed:!!old&&old.key!==key&&Object.keys(old.log||{}).length>0};
   return D.math}
 // open Maths for today: move to the next topic first if the current one has no new questions left
 function mathPrepare(){mathState();const D=day();const we=isWeekend();
   const fresh=!D.math||!D.math.ids.length||D.math.g!==S.set.mcur;
-  if(!we&&fresh&&mathFinished(S.set.mcur)){const done=S.set.mcur,nx=mathNext(done);S.set.mcur=nx;mathState().asked[nx]=[];
+  if(fresh&&mathFinished(S.set.mcur)){const done=S.set.mcur,nx=mathNext(done);S.set.mcur=nx;mathState().asked[nx]=[];
     D.mathAdv={from:done,to:nx};saveSettings();save()}
   const need=[S.set.mcur];if(D.math&&D.math.g)need.push(D.math.g);
   return mathLoad(need)}
@@ -1350,15 +1350,15 @@ function mathHomeShow(){
   const adv=D.mathAdv&&D.mathAdv.to===g?D.mathAdv:null;
   mount(topbar('Maths',home),el('div',{class:'wrap'},
     adv?el('div',{class:'rest'},`🎉 ${mathTopic(adv.from).n} is finished! Today a new topic starts: ${tp.n}. `,el('button',{class:'btn mini alt',onclick:()=>mathReport(adv.from)},'Weak questions')):null,
-    t.we?el('div',{class:'rest'},'🌴 Weekend: these are optional practice on questions you found hard. It’s fine to rest, and your streak is safe.'):null,
+    t.we?el('div',{class:'rest'},'🌴 Weekend: today’s Maths is optional. Doing it moves you further through the topic, and it’s fine to rest. Your streak is safe either way.'):null,
     t.changed?el('div',{class:'rest'},'📅 The topic was changed, so the questions you had not started were swapped.'):null,
     el('div',{class:'daily'},el('b',null,`Topic: ${tp.n}`),
-      el('span',{class:'muted small'},`${askedN} of ${tot} questions done in this topic · ${dl?`about ${dl} more school day${dl>1?'s':''}`:'last questions!'}`),
+      el('span',{class:'muted small'},`${askedN} of ${tot} questions done in this topic · ${dl?`about ${dl} more day${dl>1?'s':''} of questions`:'last questions!'}`),
       all?el('div',{class:'dots'},t.ids.map(id=>el('i',{class:t.log[id]?'on':''}))):null,
       el('span',{class:'muted small'},all?`${n} of ${all} done today · ${mathPts()}/${MATH_CAP} EXP. Multiple choice ${MATH_PTS.m} EXP, short answer ${MATH_PTS.s} EXP, word problem ${MATH_PTS.w} EXP.`:'')),
     !all?el('div',{class:'card'},t.we?'Nothing to practise this weekend. Enjoy your rest! 🌴':'No questions today.'):
     el('div',{class:'row',style:'margin:12px 0'},
-      done?el('button',{class:'btn',id:'mathRecap',onclick:mathRecap},'See my answers'):el('button',{class:'btn sun',id:'mathStart',onclick:()=>mathRun(t.ids.filter(id=>!t.log[id]),{daily:true,we:t.we})},n?'Continue ›':(t.we?'Start practice ›':'Start today’s questions ›')),
+      done?el('button',{class:'btn',id:'mathRecap',onclick:mathRecap},'See my answers'):el('button',{class:'btn sun',id:'mathStart',onclick:()=>mathRun(t.ids.filter(id=>!t.log[id]),{daily:true,we:t.we})},n?'Continue ›':(t.we?'Start (optional) ›':'Start today’s questions ›')),
       mis.length?el('button',{class:'btn alt',id:'mathMis',onclick:()=>mathRun(mis,{redo:true,title:'Maths mistakes'})},`🔁 Practise my mistakes (${mis.length})`):null,
       el('button',{class:'btn alt',id:'mathWeak',onclick:()=>mathReport(g)},'📄 Weak questions')),
     all?el('div',{class:'list'},rows):null));
@@ -1457,7 +1457,7 @@ function mathResolve(id,q,info){
   else{const full=info.sc>=info.max;st.done[id]=full?'c':info.sc>0?'p':(st.done[id]||'w');if(full)delete st.mis[id];else st.mis[id]=1;
     if(s.daily)g=mathGrant(info.sc);else if(s.redo&&full)g=mathGrant(REDO_PTS)}
   const g0=q.tp[0];st.ans[id]=Object.assign({g:g0},info);
-  if(s.daily&&!s.we){const A=st.asked[g0]=st.asked[g0]||[];if(!A.includes(id))A.push(id)}
+  if(s.daily){const A=st.asked[g0]=st.asked[g0]||[];if(!A.includes(id))A.push(id)}
   if(s.daily)D.math.log[id]=info;else if(s.redo&&D.math&&D.math.log[id])D.math.log[id].redo=info;
   save();return g}
 function mathFinish(){
@@ -1497,12 +1497,12 @@ function mathParentCard(){mathState();const st=S.math;
         el('div',{class:'mord'},el('button',{class:'chip',disabled:i===0,'aria-label':'Move up',onclick:()=>{o.splice(i,1);o.splice(i-1,0,g);saveSettings();draw()}},'▲'),
           el('button',{class:'chip',disabled:i===o.length-1,'aria-label':'Move down',onclick:()=>{o.splice(i,1);o.splice(i+1,0,g);saveSettings();draw()}},'▼')),
         el('div',{class:'minfo'},el('b',null,`${i+1}. ${t.n}${g===cur?' · open now':''}`),
-          el('small',null,`${asked}/${tot} done · ${t.m} MCQ, ${t.s} short answer, ${t.w} word problems${g===cur?` · about ${mathDaysLeft(g)} school days left`:''}`),
+          el('small',null,`${asked}/${tot} done · ${t.m} MCQ, ${t.s} short answer, ${t.w} word problems${g===cur?` · about ${mathDaysLeft(g)} days of questions left`:''}`),
           el('div',{class:'bar'},el('i',{style:`width:${tot?100*asked/tot:0}%`}))),
         el('div',{class:'mbtns'},g===cur?null:el('button',{class:'btn mini alt','data-open':g,onclick:()=>{S.set.mcur=g;if(mathFinished(g)){mathState().asked[g]=[];save()}saveSettings();toast(`Maths topic: ${t.n}`);draw()}},'Open now'),
           weak?el('button',{class:'btn mini alt','data-weak':g,onclick:()=>{PAGEBACK=parentHome;mathReport(g)}},`📄 Weak (${weak})`):null)))})};
   draw();
-  return el('div',{class:'card'},el('p',{class:'muted',style:'margin-top:0'},`One topic is open at a time, Monday to Friday, in this order. Each day has ${MATH_BASE.m} multiple choice (${MATH_PTS.m} EXP), ${MATH_BASE.s} short answer (${MATH_PTS.s} EXP) and ${MATH_BASE.w} word problems (${MATH_PTS.w} EXP). When a section runs out of new questions it gives 1 review question a day, and the other sections get the extra places. When every question has been done, the next topic opens. Weekends are optional practice, and missing them never breaks the streak.`),list)}
+  return el('div',{class:'card'},el('p',{class:'muted',style:'margin-top:0'},`One topic is open at a time, Monday to Friday, in this order. Each day has ${MATH_BASE.m} multiple choice (${MATH_PTS.m} EXP), ${MATH_BASE.s} short answer (${MATH_PTS.s} EXP) and ${MATH_BASE.w} word problems (${MATH_PTS.w} EXP). When a section runs out of new questions it gives 1 review question a day, and the other sections get the extra places. When every question has been done, the next topic opens. Saturday and Sunday have the same kind of set from the current topic, but they are optional: doing them moves the topic along, and missing them never breaks the streak.`),list)}
 
 /* streak: weekdays only; weekends never add to it or break it */
 const dkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
