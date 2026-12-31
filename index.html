@@ -296,6 +296,10 @@ th.we{color:#6b7c88}.warnx{color:#b7791f}.okx{color:#1e8a4f}
 .bub{width:46px;height:46px;border-radius:50%;border:2px solid #d7e2ea;background:#f4f8fb;font:inherit;font-weight:800;font-size:17px;cursor:pointer;color:#163246}
 .bub.ok{background:#21a367;border-color:#21a367;color:#fff}.bub.part{background:#f0b429;border-color:#f0b429;color:#fff}.bub.no{background:#e24b4b;border-color:#e24b4b;color:#fff}
 .bub.rev{border-style:dashed;border-color:#2f7de1}
+.pctl h3{margin:16px 0 8px}.pctl .row{flex-wrap:wrap;gap:8px;align-items:center}
+.pin-in{font:inherit;font-size:17px;border:2px solid #cfd8dc;border-radius:12px;padding:8px 10px;width:150px}.pin-in.wide{width:min(100%,420px)}
+.inbox{background:#fff3e0;border:2px solid #f0b429}.inbox p{margin:4px 0;font-weight:600}
+.chip.gift{background:#fff3e0;border-color:#f0b429}.sh.gift .price{color:#b7791f}
 </style>
 </head>
 <body>
@@ -333,6 +337,9 @@ const DEFAULT_SCHED={
 const MAX_OPEN=5, PER_DAY=2, Q_PER_DAY=5;
 // Points: every section can earn at most SEC_CAP a day, and all practice together at most DAY_CAP.
 const DAY_CAP=200, SEC_CAP=40;
+const SEC_CAPS={COMPRE_CLOZE:80};          // Comprehension Cloze: 2 EXP per correct blank, so it needs a higher limit
+const CC_PTS=2;
+const secCap=sec=>SEC_CAPS[sec]||SEC_CAP;
 const MCQ_PTS=6, MCQ_DONE=10;            // MCQ/Synthesis: 5 questions x 6 + 10 for finishing = 40
 const PASS_ANS=12, PASS_DONE=6, PASS_ALL5=4; // passages: (12 for answers + 6 for finishing) x 2 + 4 = 40
 const ARC_CAP=30;                         // arcade games: up to 30 EXP a day (part of the 200)
@@ -462,10 +469,10 @@ function today(sec){const D=day();let t=D.s[sec];
 function pick5(sec){const E=ENTRIES[sec];const idx=E.map((e,i)=>i);const full=i=>mastered(E[i].ids)===E[i].ids.length;
   return idx.filter(i=>!full(i)).concat(idx.filter(full)).slice(0,PER_DAY)}
 function todayDone(sec){const t=today(sec);return SEC[sec].mode==='type'?t.ids.every(id=>id in t.r):t.p.length>=PER_DAY}
-function todayLabel(sec){const t=today(sec);const e=` · ${secPts(sec)}/${SEC_CAP} EXP`;if(SEC[sec].mode==='type'){const n=Object.keys(t.r).length;return `Today: ${t.type} · ${n}/${t.ids.length}`+e}return `Today: ${t.p.length}/${PER_DAY} ${SEC[sec].unit.toLowerCase()}s`+e}
+function todayLabel(sec){const t=today(sec);const e=` · ${secPts(sec)}/${secCap(sec)} EXP`;if(SEC[sec].mode==='type'){const n=Object.keys(t.r).length;return `Today: ${t.type} · ${n}/${t.ids.length}`+e}return `Today: ${t.p.length}/${PER_DAY} ${SEC[sec].unit.toLowerCase()}s`+e}
 const dayPts=()=>(day().pts||0);
 const secPts=sec=>((day().sp||{})[sec]||0);
-function grant(n,sec,cap=SEC_CAP){const D=day();D.pts=D.pts||0;D.sp=D.sp||{};let g=Math.min(n,DAY_CAP-D.pts);if(sec)g=Math.min(g,cap-(D.sp[sec]||0));g=Math.max(0,g);
+function grant(n,sec,cap){if(cap==null)cap=secCap(sec);const D=day();D.pts=D.pts||0;D.sp=D.sp||{};let g=Math.min(n,DAY_CAP-D.pts);if(sec)g=Math.min(g,cap-(D.sp[sec]||0));g=Math.max(0,g);
   if(g>0){D.pts+=g;if(sec)D.sp[sec]=(D.sp[sec]||0)+g;S.earned+=g;if(sess)sess.gain+=g}return g}
 function noteAns(id,txt){if(!sess)return;sess.ans=sess.ans||{};(sess.ans[id]=sess.ans[id]||[]).push(String(txt))}
 function logItem(id,result){const it=ITEMS[id];const D=day();const t=D.s[it.sec];if(!t)return;t.log=t.log||{};const a=(sess&&sess.ans&&sess.ans[id])||[];
@@ -478,7 +485,7 @@ function afterResolve(id,result){
       if(!t.b&&t.ids.every(x=>x in t.r)){t.b=1;bonus(MCQ_DONE,'5 questions done today!',it.sec)}save()}}
   if(sess.daily&&sess.pidx!=null){const u=sess.units[0];if(u.ids.every(x=>x in sess.res)&&!sess.pcounted){sess.pcounted=true;const t=today(it.sec);
       if(!t.p.includes(sess.pidx)&&t.p.length<PER_DAY){t.p.push(sess.pidx);const c=u.ids.filter(x=>sess.res[x]).length;
-        sess.pscore=[c,u.ids.length];bonus(Math.round(PASS_ANS*c/u.ids.length)+PASS_DONE,`${c}/${u.ids.length} correct, ${SEC[it.sec].unit.toLowerCase()} finished!`,it.sec);
+        sess.pscore=[c,u.ids.length];bonus((it.sec==='COMPRE_CLOZE'?CC_PTS*c:Math.round(PASS_ANS*c/u.ids.length))+PASS_DONE,`${c}/${u.ids.length} correct, ${SEC[it.sec].unit.toLowerCase()} finished!`,it.sec);
         if(t.p.length>=PER_DAY&&!t.b){t.b=1;bonus(PASS_ALL5,`all ${PER_DAY} ${SEC[it.sec].unit.toLowerCase()}s done today!`,it.sec)}}save()}}
 }
 
@@ -529,7 +536,7 @@ function openSection(k){
   mount(topbar(s.name,englishHome),el('div',{class:'wrap'},
     el('div',{class:'daily'},el('b',null,`${t.p.length} of ${PER_DAY} ${s.unit.toLowerCase()}s done today`),
       el('div',{class:'dots'},Array.from({length:PER_DAY},(_,i)=>el('i',{class:i<t.p.length?'on':''}))),
-      el('span',{class:'muted small'},`Up to ${SEC_CAP} EXP a day: each ${s.unit.toLowerCase()} gives up to ${PASS_ANS} for correct answers + ${PASS_DONE} for finishing, and finishing both gives ${PASS_ALL5} more.`)),
+      el('span',{class:'muted small'},s.key==='COMPRE_CLOZE'?`Up to ${secCap(s.key)} EXP a day: ${CC_PTS} EXP for each correct answer + ${PASS_DONE} for finishing each passage, and finishing both gives ${PASS_ALL5} more.`:`Up to ${SEC_CAP} EXP a day: each ${s.unit.toLowerCase()} gives up to ${PASS_ANS} for correct answers + ${PASS_DONE} for finishing, and finishing both gives ${PASS_ALL5} more.`)),
     el('p',{class:'muted'},`Today's ${s.unit.toLowerCase()}s. Do them in any order:`),body));
 }
 function startPassage(k,i,pos){const e=ENTRIES[k][i];
@@ -571,7 +578,7 @@ function recap(k){
   const groups=s.mode==='type'?[{title:t.type,ids:t.ids.filter(id=>log[id]),units:id=>({e:ITEMS[id].e,ids:[id]})}]
     :t.p.map(i=>({title:`${s.unit} ${(t.pick.indexOf(i)>=0?t.pick.indexOf(i):0)+1}`,e:ENTRIES[k][i],ids:ENTRIES[k][i].ids.filter(id=>log[id])}));
   const wrap=el('div',{class:'wrap'});
-  wrap.append(el('p',{class:'muted'},`Here is the work you did today. Redo any wrong answers for ${REDO_PTS} EXP each (up to ${SEC_CAP} EXP for this section today).`));
+  wrap.append(el('p',{class:'muted'},`Here is the work you did today. Redo any wrong answers for ${REDO_PTS} EXP each (up to ${secCap(k)} EXP for this section today).`));
   if(!groups.some(g=>g.ids.length))wrap.append(el('div',{class:'card'},'Nothing done yet today.'));
   groups.forEach(g=>{if(!g.ids.length)return;
     const st=id=>{const L=log[id];return L.r?(L.r===1?'ok':'ok2'):(L.redo?'fixed':'bad')};
@@ -1037,7 +1044,7 @@ function sciGrant(n,why){const g=grant(n,'SCI',SCI_CAP);save();updExp();return g
 
 /* hub: choose a subject */
 function home(){
-  sess=null;const st=sciState(),g=sciCurG(),tp=sciTopic(g),D=day(),open=openToday();
+  sess=null;claimGifts();const st=sciState(),g=sciCurG(),tp=sciTopic(g),D=day(),open=openToday();
   const engDone=open.filter(k=>todayDone(k)).length;
   const sd=D.sci&&D.sci.g===g?D.sci:null,sn=sd?Object.keys(sd.log).length:0,stot=sd&&sd.ids.length?sd.ids.length:SCI_MCQ+SCI_OEQ;
   streakCheck();mathState();const mtp=mathTopic(S.set.mcur),md=D.math&&D.math.g===S.set.mcur?D.math:null,mn=md?Object.keys(md.log).length:0,mt=md?md.ids.length:MATH_BASE.m+MATH_BASE.s+MATH_BASE.w;
@@ -1050,6 +1057,7 @@ function home(){
     el('div',{class:'hello'},el('div',null,el('h2',{style:'margin:0'},Cloud.user?`Hi, ${Cloud.name}!`:'Hi there!'),
       el('span',{class:'muted'},`${d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})} · ⭐ ${dayPts()}/${DAY_CAP} EXP earned today`)),
       el('div',{class:'streak',id:'streak',title:'Finish all of one subject on a weekday to keep it going. Weekends never break it.'},el('b',null,`🔥 ${stk}`),el('span',null,stk===1?'day streak':'day streak'),isWeekend()?el('small',null,'Weekend rest: streak is safe'):null)),
+    inboxCard(),
     el('h2',null,'Choose a subject'),
     el('div',{class:'subjects'},
       card('goEnglish','s-eng','📖','English',open.length?`${engDone} of ${open.length} section${open.length>1?'s':''} done today`:'No sections open today',
@@ -1538,7 +1546,7 @@ function saveSettings(){if(!S)return;S.setT=Date.now();try{localStorage.setItem(
   if(Cloud.user&&Cloud.db){const uid=Cloud.user.uid;Cloud.db.collection('students').doc(uid).set({settings:JSON.stringify({set:S.set,scig:(S.sci||{}).g||null,ts:S.setT})},{merge:true}).catch(()=>{})}}
 function applySettings(js){try{const o=typeof js==='string'?JSON.parse(js):js;if(!o||!S||(o.ts||0)<=(S.setT||0))return false;
   S.set=Object.assign({},S.set,o.set);sciState().g=o.scig;S.setT=o.ts;try{localStorage.setItem(localKey(),JSON.stringify(S))}catch(e){}return true}catch(e){return false}}
-function refreshIdle(msg){if(sess||!PAGE)return;if(msg)toast(msg);PAGE()}
+function refreshIdle(msg){try{claimGifts()}catch(e){}if(sess||!PAGE)return;if(msg)toast(msg);PAGE()}
 function cloudListen(uid){if(Cloud.unsub)Cloud.unsub();if(!Cloud.db.collection('students').doc(uid).onSnapshot)return;
   Cloud.unsub=Cloud.db.collection('students').doc(uid).onSnapshot(d=>{if(!S||!Cloud.user||Cloud.user.uid!==uid||(d.metadata&&d.metadata.hasPendingWrites)||!d.exists)return;
     const data=d.data()||{};let changed=false;
@@ -1547,6 +1555,56 @@ function cloudListen(uid){if(Cloud.unsub)Cloud.unsub();if(!Cloud.db.collection('
     if(changed)refreshIdle('Updated from another device.')})}
 setInterval(()=>{if(!S)return;const k=todayKey();if(LASTDAY&&LASTDAY!==k){LASTDAY=k;refreshIdle('A new day has started!')}else LASTDAY=k},30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S){const k=todayKey();if(LASTDAY&&LASTDAY!==k){LASTDAY=k;refreshIdle()}}});
+
+/* ---------------- Parent controls: EXP, gifts, child password, parent PIN ---------------- */
+// Gifts travel in the parent settings (S.set.gifts), so they reach every device; each device claims a gift once.
+function giftSend(g){S.set.gifts=(S.set.gifts||[]).concat([Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:Date.now()},g)]).slice(-60);saveSettings();claimGifts()}
+function claimGifts(){if(!S||!S.set)return 0;S.claimed=S.claimed||[];S.inbox=S.inbox||[];S.city.gifts=S.city.gifts||[];let n=0;
+  (S.set.gifts||[]).forEach(g=>{if(S.claimed.includes(g.id))return;S.claimed.push(g.id);n++;const note=g.note?` “${g.note}”`:'';
+    if(g.kind==='exp'){let v=g.n;if(v<0)v=-Math.min(-v,Math.max(0,bal()));S.earned+=v;S.inbox.push({t:g.t,msg:v>=0?`🎁 Your parent gave you ${v} EXP!${note}`:`Your parent took away ${-v} EXP.${note}`})}
+    else if(g.kind==='item'){const b=BK[g.k];if(!b)return;if(b.on==='sea'){S.city.sea=S.city.sea||[];S.city.sea.push([b.k,0,'g'])}else S.city.gifts.push(b.k);
+      S.inbox.push({t:g.t,msg:`🎁 Your parent gave you a ${b.n}!${b.on==='sea'?' It is already in the sea around your island.':' Open My Island → 🎁 Gifts to place it.'}${note}`})}
+    else if(g.kind==='expand'){if(S.city.lv<LV.length-1){S.city.lv++;S.inbox.push({t:g.t,msg:`🎁 Your parent made your island bigger!${note}`})}}});
+  if(S.claimed.length>200)S.claimed=S.claimed.slice(-200);
+  if(n)save();return n}
+function inboxCard(){const box=(S.inbox||[]);if(!box.length)return null;
+  return el('div',{class:'card inbox',id:'inbox'},box.slice(-8).map(m=>el('p',null,m.msg)),el('button',{class:'btn mini',id:'inboxOk',onclick:()=>{S.inbox=[];save();home()}},'OK, thanks!'))}
+function parentControls(){
+  const wrap=el('div',{class:'card pctl'});
+  // EXP
+  const amt=el('input',{type:'number',id:'pExp',inputmode:'numeric',min:'1',placeholder:'Amount',class:'pin-in'});
+  const note=el('input',{type:'text',id:'pNote',placeholder:'Message to your child (optional)',class:'pin-in wide'});
+  const give=n=>{n=Math.round(+n);if(!n){toast('Type an amount first.');return}giftSend({kind:'exp',n,note:note.value.trim()});toast(n>0?`Gave ${n} EXP.`:`Took away ${-n} EXP.`);parentHome()};
+  wrap.append(el('h3',{style:'margin-top:0'},`⭐ EXP (your child has ${bal()} to spend)`),
+    el('div',{class:'row'},[10,20,50,100].map(v=>el('button',{class:'btn mini','data-give':v,onclick:()=>give(v)},`+${v}`)),amt,
+      el('button',{class:'btn mini',id:'pGive',onclick:()=>give(amt.value)},'Give'),el('button',{class:'btn mini alt',id:'pTake',onclick:()=>give(-Math.abs(+amt.value||0))},'Take away')),
+    el('div',{class:'row',style:'margin-top:6px'},note),
+    el('p',{class:'muted small'},'Gifts and EXP from you do not count towards the daily EXP limit. Your child sees your message on the home page.'));
+  // island gifts
+  const sel=el('select',{id:'pItem',class:'pin-in wide'},CATS.map(c=>el('optgroup',{label:c},BLD.filter(b=>b.cat===c&&b.k!=='road').map(b=>el('option',{value:b.k},`${b.n} (worth ⭐ ${b.p})`)))));
+  wrap.append(el('h3',null,'🎁 Give something for the island'),
+    el('div',{class:'row'},sel,el('button',{class:'btn mini',id:'pGiveItem',onclick:()=>{const k=sel.value;giftSend({kind:'item',k,note:note.value.trim()});toast(`Gave a ${BK[k].n}.`);parentHome()}},'Give')),
+    S.city.lv<LV.length-1?el('div',{class:'row',style:'margin-top:6px'},el('button',{class:'btn mini alt',id:'pExpand',onclick:()=>{giftSend({kind:'expand',note:note.value.trim()});toast('Island made bigger.');parentHome()}},'🏝️ Make the island bigger (free)')):el('p',{class:'muted small'},'The island is already the biggest size.'),
+    el('p',{class:'muted small'},'Buildings go into a 🎁 Gifts box on My Island for your child to place for free. Sea animals and boats go straight into the sea. Gifts can be given even when the shop limit is reached.'));
+  // parent PIN
+  const p1=el('input',{type:'password',inputmode:'numeric',maxlength:'4',id:'pPin1',placeholder:'New PIN',class:'pin-in'}),p2=el('input',{type:'password',inputmode:'numeric',maxlength:'4',id:'pPin2',placeholder:'Type it again',class:'pin-in'});
+  wrap.append(el('h3',null,'🔒 Parent PIN'),el('div',{class:'row'},p1,p2,el('button',{class:'btn mini',id:'pPinSave',onclick:()=>{
+    if(!/^\d{4}$/.test(p1.value)){toast('The PIN must be 4 numbers.');return}if(p1.value!==p2.value){toast('The two PINs are different.');return}
+    S.set.pin=p1.value;saveSettings();p1.value=p2.value='';toast('Parent PIN changed.')}},'Change PIN')));
+  // child password
+  if(Cloud.user){const n1=el('input',{type:'password',id:'pPw1',placeholder:'New password',class:'pin-in'}),n2=el('input',{type:'password',id:'pPw2',placeholder:'Type it again',class:'pin-in'});
+    const cur=el('input',{type:'password',id:'pPwCur',placeholder:'Current password',class:'pin-in',hidden:true});const msg=el('p',{class:'small',id:'pPwMsg'});
+    const go=async()=>{if(n1.value.length<6){msg.textContent='The password needs at least 6 characters.';return}if(n1.value!==n2.value){msg.textContent='The two passwords are different.';return}
+      msg.textContent='Changing…';
+      try{await childPassword(n1.value,cur.hidden?null:cur.value);n1.value=n2.value=cur.value='';cur.hidden=true;msg.textContent=`✓ Password changed. Use it next time “${Cloud.name}” logs in.`}
+      catch(e){if(e&&e.code==='auth/requires-recent-login'){cur.hidden=false;msg.textContent='For safety, type the current password once, then tap Change password again.'}
+        else if(e&&(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential'))msg.textContent='The current password is not right.';
+        else msg.textContent='Could not change the password. Check the internet connection and try again.'}};
+    wrap.append(el('h3',null,`🔑 ${Cloud.name}’s login password`),el('div',{class:'row'},n1,n2,cur,el('button',{class:'btn mini',id:'pPwSave',onclick:go},'Change password')),msg)}
+  return wrap}
+async function childPassword(pw,current){const u=Cloud.user;
+  if(current){const cred=firebase.auth.EmailAuthProvider.credential(u.email,current);await u.reauthenticateWithCredential(cred)}
+  await u.updatePassword(pw)}
 
 /* ---------------- mistakes ---------------- */
 function itemLabel(it){const s=SEC[it.sec];
@@ -1595,6 +1653,7 @@ function parentHome(){
   function cnt(){order.forEach(d=>{const c=tbl.querySelector(`[data-c="${d}"]`);c.textContent=`${(S.set.sched[d]||[]).length}/${MAX_OPEN}`})}cnt();
   const reset=el('button',{class:'btn alt',onclick:function(){if(this.dataset.arm){const keep=S.set;S=freshState();S.set=keep;save();toast('Progress reset.');home()}else{this.dataset.arm=1;this.textContent='Tap again to erase ALL progress, EXP and the island'}}},'Reset progress');
   mount(topbar('For parents',()=>{parentOK=false;home()}),el('div',{class:'wrap'},
+    el('h2',null,'Rewards and controls'),parentControls(),
     el('h2',null,'Maths: topic order'),mathParentCard(),
     el('h2',null,'Science topic'),sciParentCard(),
     el('h2',null,'English: which sections open each day'),el('p',{class:'muted'},`Tick up to ${MAX_OPEN} sections per day. Changes apply straight away.`),
@@ -1602,7 +1661,7 @@ function parentHome(){
     el('h2',null,'Account'),el('div',{class:'card'},
       el('p',null,Cloud.user?`Logged in as “${Cloud.name}”. Progress is saved online and works on any device.`:(FIREBASE_CONFIG?'':'Cloud login is not set up in this copy, so progress is saved on this device only.')),
       el('p',{class:'muted small'},`Total EXP earned: ${S.earned} · spent on the island: ${S.spent} · questions correct: ${Object.values(S.done).filter(x=>x==='c').length}`),
-      el('div',{class:'row'},el('button',{class:'btn',id:'sandboxBtn',onclick:sandbox},'🧪 Try all buildings (free test island)'),el('button',{class:'btn alt',id:'extraBtn',onclick:extraBank},'View extra questions'),el('button',{class:'btn alt',onclick:()=>{S.set.pin=null;saveSettings();parentOK=false;parentGate()}},'Change PIN'),reset))));
+      el('div',{class:'row'},el('button',{class:'btn',id:'sandboxBtn',onclick:sandbox},'🧪 Try all buildings (free test island)'),el('button',{class:'btn alt',id:'extraBtn',onclick:extraBank},'View extra questions'),reset))));
 }
 function extraBank(){
   const ids=Object.keys(ITEMS).filter(id=>ITEMS[id].extra);const wrap=el('div',{class:'wrap'},el('p',{class:'muted'},`${ids.length} questions were written for this app to top up the smaller question types.`));
@@ -1617,29 +1676,29 @@ function extraBank(){
 /* ---------------- My Island (isometric 3D city builder, animated) ---------------- */
 const COLS=14,ROWS=10,TW=64,TH=32;
 const LV=[{rx:3.4,ry:2.5},{rx:4.3,ry:3.1},{rx:5.2,ry:3.7},{rx:6.1,ry:4.3},{rx:7.0,ry:4.9}];
-const EXPAND=[150,350,700,1200];
+const EXPAND=[200,200,200,200];
 const LVNAME=['Little Island','Growing Island','Busy Island','Island Town','Island City'];
 // key, name, category, price, price rise per extra copy, shape (rows split by "/", X = square used), max, where
 // where: land | coast (next to the sea) | sea (not placed: swims or sails around the island)
 const BLD=[
- ['road','Road','Basics',2,0,'X',999,'land'],['tree','Tree','Basics',5,1,'X',40,'land'],['palm','Palm tree','Basics',6,1,'X',30,'land'],
- ['flowers','Flower bed','Basics',4,1,'X',30,'land'],['pond','Pond','Basics',20,5,'X',4,'land'],['playground','Playground','Basics',40,20,'X',3,'land'],
- ['hut','Beach hut','Homes',15,8,'X',6,'land'],['house','Cottage','Homes',30,12,'X',8,'land'],['flat','Flat block','Homes',80,30,'X',6,'land'],['condo','Glass tower','Homes',150,50,'X',4,'land'],
- ['cafe','Café','Town',50,25,'X',4,'land'],['clock','Clock tower','Town',160,0,'X',1,'land'],['fire','Fire station','Town',150,0,'XX',1,'land'],
- ['police','Police station','Town',200,0,'XX',1,'land'],
- ['library','Library','Town',120,60,'XX',2,'land'],['hawker','Hawker centre','Town',100,50,'XX',2,'land'],['museum','Museum','Town',280,0,'XXX',1,'land'],
- ['hospital','Hospital','Town',250,0,'XXX/X..',1,'land'],['school','School','Town',200,100,'XXX/X.X',2,'land'],['mall','Shopping centre','Town',350,150,'XX/XX',2,'land'],
- ['busstop','Bus stop','Transport',15,5,'X',6,'land'],['boat','Sailboat','Transport',25,10,'X',6,'sea'],['ferry','Ferry','Transport',100,50,'X',3,'sea'],
- ['station','Train station','Transport',250,100,'XX',2,'land'],['harbour','Harbour','Transport',300,0,'XX',1,'coast'],['airport','Airport','Transport',900,0,'XXXX/XXXX',1,'land'],
- ['cinema','Cinema','Fun',230,0,'XX',1,'land'],['aquarium','Aquarium','Fun',300,0,'XX',1,'land'],['zoo','Zoo','Fun',400,0,'XXX/XXX',1,'land'],
- ['wheel','Observation wheel','Fun',420,0,'XX',1,'land'],['stadium','Stadium','Fun',500,0,'XX/XX',1,'land'],['themepark','Theme park','Fun',700,0,'XXX/XXX',1,'land'],
- ['windmill','Windmill','Landmarks',120,60,'X',2,'land'],['lighthouse','Lighthouse','Landmarks',150,0,'X',1,'coast'],['pagoda','Pagoda','Landmarks',230,0,'X',1,'land'],
- ['skyscraper','Skyscraper','Landmarks',300,130,'X',3,'land'],['lighttrees','Light trees','Landmarks',360,0,'XX',1,'land'],['domes','Glass domes','Landmarks',450,0,'XX',1,'land'],
- ['pyramid','Glass pyramid','Landmarks',520,0,'XX',1,'land'],['castle','Castle','Landmarks',600,0,'XX/XX',1,'land'],['skyhotel','Sky hotel','Landmarks',800,0,'XXX',1,'land'],
- ['space','Space centre','Landmarks',1200,0,'XX/XX',1,'land'],
- ['fish','Fish school','Sea life',10,2,'X',5,'sea'],['jelly','Jellyfish','Sea life',15,3,'X',5,'sea'],['seaturtle','Sea turtle','Sea life',25,5,'X',5,'sea'],
- ['octopus','Octopus','Sea life',30,6,'X',4,'sea'],['ray','Manta ray','Sea life',40,8,'X',4,'sea'],['dolphin','Dolphin','Sea life',50,10,'X',5,'sea'],
- ['shark','Shark','Sea life',70,15,'X',4,'sea'],['orca','Orca','Sea life',120,20,'X',3,'sea'],['whale','Whale','Sea life',200,40,'X',3,'sea']
+ ['road','Road','Basics',2,0,'X',999,'land'],['tree','Tree','Basics',5,0,'X',40,'land'],['palm','Palm tree','Basics',6,0,'X',30,'land'],
+ ['flowers','Flower bed','Basics',4,0,'X',30,'land'],['pond','Pond','Basics',20,0,'X',4,'land'],['playground','Playground','Basics',40,0,'X',3,'land'],
+ ['hut','Beach hut','Homes',15,0,'X',6,'land'],['house','Cottage','Homes',30,0,'X',8,'land'],['flat','Flat block','Homes',60,0,'X',6,'land'],['condo','Glass tower','Homes',120,0,'X',4,'land'],
+ ['cafe','Café','Town',40,0,'X',4,'land'],['clock','Clock tower','Town',120,0,'X',1,'land'],['fire','Fire station','Town',150,0,'XX',1,'land'],
+ ['police','Police station','Town',150,0,'XX',1,'land'],
+ ['library','Library','Town',120,0,'XX',2,'land'],['hawker','Hawker centre','Town',80,0,'XX',2,'land'],['museum','Museum','Town',250,0,'XXX',1,'land'],
+ ['hospital','Hospital','Town',250,0,'XXX/X..',1,'land'],['school','School','Town',200,0,'XXX/X.X',2,'land'],['mall','Shopping centre','Town',275,0,'XX/XX',2,'land'],
+ ['busstop','Bus stop','Transport',15,0,'X',6,'land'],['boat','Sailboat','Transport',25,0,'X',6,'sea'],['ferry','Ferry','Transport',75,0,'X',3,'sea'],
+ ['station','Train station','Transport',200,0,'XX',2,'land'],['harbour','Harbour','Transport',200,0,'XX',1,'coast'],['airport','Airport','Transport',550,0,'XXXX/XXXX',1,'land'],
+ ['cinema','Cinema','Fun',200,0,'XX',1,'land'],['aquarium','Aquarium','Fun',300,0,'XX',1,'land'],['zoo','Zoo','Fun',300,0,'XXX/XXX',1,'land'],
+ ['wheel','Observation wheel','Fun',350,0,'XX',1,'land'],['stadium','Stadium','Fun',350,0,'XX/XX',1,'land'],['themepark','Theme park','Fun',550,0,'XXX/XXX',1,'land'],
+ ['windmill','Windmill','Landmarks',75,0,'X',2,'land'],['lighthouse','Lighthouse','Landmarks',100,0,'X',1,'coast'],['pagoda','Pagoda','Landmarks',100,0,'X',1,'land'],
+ ['skyscraper','Skyscraper','Landmarks',200,0,'X',3,'land'],['lighttrees','Light trees','Landmarks',200,0,'XX',1,'land'],['domes','Glass domes','Landmarks',300,0,'XX',1,'land'],
+ ['pyramid','Glass pyramid','Landmarks',400,0,'XX',1,'land'],['castle','Castle','Landmarks',600,0,'XX/XX',1,'land'],['skyhotel','Sky hotel','Landmarks',500,0,'XXX',1,'land'],
+ ['space','Space centre','Landmarks',1000,0,'XX/XX',1,'land'],
+ ['fish','Fish school','Sea life',10,0,'X',5,'sea'],['jelly','Jellyfish','Sea life',15,0,'X',5,'sea'],['seaturtle','Sea turtle','Sea life',25,0,'X',5,'sea'],
+ ['octopus','Octopus','Sea life',30,0,'X',4,'sea'],['ray','Manta ray','Sea life',40,0,'X',4,'sea'],['dolphin','Dolphin','Sea life',50,0,'X',5,'sea'],
+ ['shark','Shark','Sea life',70,0,'X',4,'sea'],['orca','Orca','Sea life',100,0,'X',3,'sea'],['whale','Whale','Sea life',100,0,'X',3,'sea']
 ].map(a=>{const rows=a[5].split('/');const cells=[];rows.forEach((r,y)=>[...r].forEach((ch,x)=>{if(ch==='X')cells.push([x,y])}));
   return {k:a[0],n:a[1],cat:a[2],p:a[3],step:a[4],rows,cells,w:Math.max(...rows.map(r=>r.length)),h:rows.length,max:a[6],on:a[7]}});
 const BK=Object.fromEntries(BLD.map(b=>[b.k,b]));
@@ -1957,16 +2016,20 @@ function cityTile(ev,svg){const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.
   const a=p.x/(TW/2),b=p.y/(TH/2);return [Math.floor((a+b)/2),Math.floor((b-a)/2)]}
 function addSea(b){const pr=bprice(b);if(owned(b.k)>=bmax(b))return;if(!affordable(pr)){toast('Not enough EXP yet. Keep practising!');return}
   CITY().sea.push([b.k,pr]);if(!SANDBOX){S.spent+=pr;save()}toast(`${b.n} added!`);city()}
-function dropSea(b){const C=CITY();let i=-1;C.sea.forEach((x,j)=>{if(x[0]===b.k)i=j});if(i<0)return;const back=SANDBOX?0:(C.sea[i][1]||b.p);
+function dropSea(b){const C=CITY();let i=-1;C.sea.forEach((x,j)=>{if(x[0]===b.k&&x[2]!=='g')i=j});if(i<0)C.sea.forEach((x,j)=>{if(x[0]===b.k)i=j});if(i<0)return;const back=SANDBOX||C.sea[i][2]==='g'?0:(C.sea[i][1]||b.p);
   C.sea.splice(i,1);if(!SANDBOX){S.spent-=back;save()}toast(SANDBOX?'Removed':`Removed · +${back} EXP back`);city()}
 function city(){
-  sess=null;stopAnim();const C=CITY();CM={mode:CM.mode==='bulldoze'||CM.mode==='move'||(CM.mode==='place'&&BK[CM.k])?CM.mode:null,k:CM.k,cat:CM.cat||'Basics',pv:CM.mode==='place'||CM.mode==='move'?CM.pv:null,rot:CM.rot||0,mi:CM.mode==='move'?CM.mi:null};
+  sess=null;stopAnim();const C=CITY();CM={mode:CM.mode==='bulldoze'||CM.mode==='move'||(CM.mode==='place'&&BK[CM.k])?CM.mode:null,k:CM.k,cat:CM.cat||'Basics',pv:CM.mode==='place'||CM.mode==='move'?CM.pv:null,rot:CM.rot||0,mi:CM.mode==='move'?CM.mi:null,gift:CM.mode==='place'?CM.gift:0};
   const lv=C.lv;const built=C.it.filter(x=>x[0]!=='road').length+C.sea.length;const cb=BK[CM.k];
-  const hint=CM.mode==='place'?(CM.pv?`Tap the same spot again to build the ${cb.n} there. Tap ↻ Rotate to turn it, or another green square to move it.`:`Building: ${cb.n}${SANDBOX?'':` (⭐ ${bprice(cb)})`}. Tap ↻ Rotate to turn it, then tap a green square to see where it goes.`)
+  const hint=CM.mode==='place'?(CM.pv?`Tap the same spot again to build the ${cb.n} there. Tap ↻ Rotate to turn it, or another green square to move it.`:`Building: ${cb.n}${SANDBOX?'':CM.gift?' (🎁 free gift)':` (⭐ ${bprice(cb)})`}. Tap ↻ Rotate to turn it, then tap a green square to see where it goes.`)
     :CM.mode==='bulldoze'?(SANDBOX?'Bulldozer: tap something to remove it.':'Bulldozer: tap something to remove it. You get all its EXP back.')
     :CM.mode==='move'?(CM.mi==null?'Move: tap something on your island to pick it up. Moving is free.':CM.pv?`Tap the same spot again to put the ${cb.n} down there. Tap ↻ Rotate to turn it.`:`Moving the ${cb.n}. Tap ↻ Rotate to turn it, then tap a green square.`):'Choose something to build, then tap the map. Sea animals and boats swim and sail around the island.';
-  const tabs=el('div',{class:'tabs'},CATS.map(c=>el('button',{class:'chip'+(c===CM.cat?' on':''),onclick:()=>{CM.cat=c;city()}},c)));
-  const shop=el('div',{class:'shop strip'},BLD.filter(b=>b.cat===CM.cat).map(b=>{const n=owned(b.k),full=n>=bmax(b),pr=bprice(b);
+  const G=SANDBOX?[]:(S.city.gifts=S.city.gifts||[]);if(CM.cat==='Gifts'&&!G.length)CM.cat='Basics';
+  const tabs=el('div',{class:'tabs'},(G.length?['Gifts']:[]).concat(CATS).map(c=>el('button',{class:'chip'+(c===CM.cat?' on':'')+(c==='Gifts'?' gift':''),'data-cat':c,onclick:()=>{CM.cat=c;city()}},c==='Gifts'?`🎁 Gifts (${G.length})`:c)));
+  const giftKeys=[...new Set(G)];
+  const shop=el('div',{class:'shop strip'},CM.cat==='Gifts'?giftKeys.map(k=>{const b=BK[k],n=G.filter(x=>x===k).length;
+    return el('button',{class:'sh gift'+(CM.mode==='place'&&CM.k===k&&CM.gift?' on':''),'data-gift':k,onclick:()=>{CM={mode:'place',k,cat:'Gifts',pv:null,rot:0,gift:1};city()}},
+      el('div',{class:'tw',html:thumbSvg(b)}),el('b',null,b.n),el('small',{html:`${shapeGrid(b)} ${b.cells.length} square${b.cells.length>1?'s':''}${b.on==='coast'?' · by the sea':''}`}),el('span',{class:'price'},`🎁 Free${n>1?` · ${n} to place`:''}`))}):BLD.filter(b=>b.cat===CM.cat).map(b=>{const n=owned(b.k),full=n>=bmax(b),pr=bprice(b);
     if(b.on==='sea')return el('div',{class:'sh','data-k':b.k},el('div',{class:'tw',html:thumbSvg(b)}),el('b',null,b.n),el('small',null,`${n}/${bmax(b)} ${['boat','ferry'].includes(b.k)?'sailing':'swimming'}`),
       el('div',{class:'row',style:'justify-content:center;gap:6px'},el('button',{class:'btn mini',disabled:full||!affordable(pr),'data-add':b.k,onclick:()=>addSea(b)},full?'All ✓':SANDBOX?'Add':`⭐ ${pr}`),n?el('button',{class:'btn mini alt','data-drop':b.k,onclick:()=>dropSea(b)},'−'):null));
     return el('button',{class:'sh'+(CM.mode==='place'&&CM.k===b.k?' on':''),'data-k':b.k,disabled:full||!affordable(pr),onclick:()=>{CM={mode:'place',k:b.k,cat:CM.cat,pv:null,rot:0};city()}},
@@ -1995,13 +2058,16 @@ function city(){
   startAnim();
 }
 const shapeGridText=(b,rot)=>{const [w,h]=dimsOf(b,rot);return w*h>1?`(${w}×${h})`:''};
-function removeAt(i){const C=CITY();const x=C.it[i];if(!x)return;const back=SANDBOX?0:(x[3]||BK[x[0]].p);
+function removeAt(i){const C=CITY();const x=C.it[i];if(!x)return;
+  if(x[5]==='g'&&!SANDBOX){C.it.splice(i,1);S.city.gifts=S.city.gifts||[];S.city.gifts.push(x[0]);save();toast('Gift moved back to your 🎁 Gifts box.');city();return}
+  const back=SANDBOX?0:(x[3]||BK[x[0]].p);
   C.it.splice(i,1);if(!SANDBOX){S.spent-=back;save()}toast(SANDBOX?'Removed':`Removed · +${back} EXP back`);city()}
 function cityTap(c,r){
-  if(CM.mode==='place'){const b=BK[CM.k];const pr=bprice(b);
+  if(CM.mode==='place'){const b=BK[CM.k];const pr=CM.gift?0:bprice(b);
     if(!canPlace(b,c,r,occGrid(),CM.rot)){toast(b.on==='coast'?'This must be built next to the sea.':'It does not fit there. Try a green square.');return}
     if(!affordable(pr)){toast('Not enough EXP yet. Keep practising!');CM.mode=null;city();return}
     if(b.k!=='road'&&!(CM.pv&&CM.pv[0]===c&&CM.pv[1]===r)){CM.pv=[c,r];city();return}
+    if(CM.gift){const G=S.city.gifts,gi=G.indexOf(b.k);if(gi<0){CM.mode=null;city();return}G.splice(gi,1);CITY().it.push([b.k,c,r,0,CM.rot,'g']);save();CM.pv=null;CM.mode=null;CM.gift=0;toast(`${b.n} placed! 🎁`);city();return}
     CITY().it.push([b.k,c,r,pr,CM.rot]);if(!SANDBOX){S.spent+=pr;save()}CM.pv=null;
     const again=owned(b.k)<bmax(b)&&affordable(bprice(b))&&b.k==='road';if(!again)CM.mode=null;
     if(b.k!=='road')toast(`${b.n} built!`);city();return}
@@ -2016,7 +2082,7 @@ function cityTap(c,r){
 function pickUp(i){const x=CITY().it[i];if(!x)return;CM.mi=i;CM.k=x[0];CM.rot=x[4]||0;CM.pv=null;city()}
 function sandbox(){SANDBOX={lv:LV.length-1,it:[],sea:[]};CM={mode:null,k:null,cat:'Basics',pv:null,rot:0};city()}
 
-window.P2={startAnim,stopAnim,CM:()=>CM,get sess(){return sess},sandbox,recap,ISO,day,dayPts,IDIOMS,WS_THEMES,ITEMS,SEC_ITEMS,ENTRIES,markWord,markSyn,textAlts,synAlts,gcParse,get S(){return S},set S(v){S=v},resolveItem,home,englishHome,sciHome,mathHome,mathState,mathDay,mathCur,mathLeft,mathAlloc,mathDaysLeft,mathFinished,mathPrepare,mathReport,mathWeakIds,MATH,mathQ,mathLoad,mcCheck,streakNow,streakCheck,applySettings,saveSettings,refreshIdle,sciState,sciLoad,SCI,smMark,city,mistakes,openSection,parentHome,today,canPlace,occGrid,BLD,BK,isLand,Cloud,boot};
+window.P2={startAnim,stopAnim,CM:()=>CM,get sess(){return sess},sandbox,recap,ISO,day,dayPts,IDIOMS,WS_THEMES,ITEMS,SEC_ITEMS,ENTRIES,markWord,markSyn,textAlts,synAlts,gcParse,get S(){return S},set S(v){S=v},resolveItem,home,englishHome,claimGifts,giftSend,childPassword,BK,EXPAND,sciHome,mathHome,mathState,mathDay,mathCur,mathLeft,mathAlloc,mathDaysLeft,mathFinished,mathPrepare,mathReport,mathWeakIds,MATH,mathQ,mathLoad,mcCheck,streakNow,streakCheck,applySettings,saveSettings,refreshIdle,sciState,sciLoad,SCI,smMark,city,mistakes,openSection,parentHome,today,canPlace,occGrid,BLD,BK,isLand,Cloud,boot};
 boot();
 
 </script>
